@@ -2,7 +2,7 @@
 
 import { getTranslations } from 'next-intl/server';
 import { useAuthServer } from '@/lib/auth-server';
-import webpush from 'web-push';
+import { sendNotification } from 'web-push';
 import { prisma } from '@/lib/prisma';
 import { mailFrom, mailSend } from '@/lib/mail';
 import { siteConfig } from '@/components/config';
@@ -11,7 +11,7 @@ export const UserSubscriptionSendNotification = async (subscription, title, mess
   return subscription.user.push.map(async push => {
     return new Promise(async (resolve, reject) => {
       try {
-        await webpush.sendNotification(
+        await sendNotification(
           {
             endpoint: push.endpoint,
             keys: {
