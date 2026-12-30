@@ -3,7 +3,7 @@
 import { getTranslations } from 'next-intl/server';
 import { useAuthServer } from '@/lib/auth-server';
 import { sendNotification } from 'web-push';
-import { prisma } from '@/lib/prisma';
+import { db } from '@/lib/prisma';
 import { mailFrom, mailSend } from '@/lib/mail';
 import { siteConfig } from '@/components/config';
 
@@ -50,11 +50,7 @@ export const UserSubscriptionSendNotification = async (subscription, title, mess
       } catch (error) {
         if (error.statusCode === 410) {
           // Subscription has expired or is no longer valid
-          await prisma.pushSubscription.delete({
-            where: {
-              id: push.id,
-            }
-          });
+          await db.orm.public.PushSubscription.where({ id: push.id }).deleteFirst();
           resolve();
         } else {
           console.warn('Error sending notification:', error);
@@ -71,21 +67,10 @@ export const UserSubscriptionSendTestNotification = async () => {
     return { success: false };
   }
 
-  const user = await prisma.user.findUnique({
-    where: {
-      id: getUserId(),
-    },
-    include: {
-      push: {
-        select: {
-          id: true,
-          endpoint: true,
-          p256dh: true,
-          auth: true,
-        }
-      },
-    },
-  });
+  const user = await db.orm.public.User
+    .where({ id: getUserId() })
+    .include('push', (related) => related.select('id', 'endpoint', 'p256dh', 'auth'))
+    .first();
 
   if (!user || !user.push) {
     return { success: false };

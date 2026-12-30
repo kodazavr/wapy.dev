@@ -11,7 +11,7 @@ import { SubscriptionGuard } from '@/components/subscription-guard';
 
 const PageSubscriptionView = async ({ params }) => {
   const slug = (await params).slug;
-  const {session, paddleStatus} = await paddleGetSession();
+  const {session, user, paddleStatus} = await paddleGetSession();
 
   const subscription = await SubscriptionGet(slug, session?.user?.id);
   if (!subscription) {
@@ -22,7 +22,7 @@ const PageSubscriptionView = async ({ params }) => {
   return (
     <SubscriptionGuard paddleStatus={paddleStatus}>
       <div className='container flex flex-col items-center justify-center gap-6'>
-        <SubscriptionView subscription={subscription} externalServices={session?.user?.externalServices || {}} />
+        <SubscriptionView subscription={subscription} externalServices={user?.externalServices || {}} />
       </div>
     </SubscriptionGuard>
   );

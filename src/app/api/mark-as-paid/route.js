@@ -1,7 +1,7 @@
 'use server';
 
 import { NextResponse } from 'next/server';
-import { prisma } from '@/lib/prisma';
+import { db } from '@/lib/prisma';
 import jsonwebtoken from 'jsonwebtoken';
 import { SubscriptionActionMarkAsPaid } from '@/components/subscriptions/actions';
 import { siteConfig } from '@/components/config';
@@ -21,12 +21,7 @@ const MarkAsPaidRoute = async (request) => {
       return NextResponse.json({error: 'Invalid token!'}, { status: 401 });
     }
 
-    const subscription = await prisma.subscription.findUnique({
-      where: {
-        id: decoded.id,
-        userId: decoded.userId,
-      }
-    });
+    const subscription = await db.orm.public.Subscription.where({ id: decoded.id, userId: decoded.userId }).first();
 
     if (!subscription) {
       return NextResponse.json({error: 'Invalid token!'}, { status: 404 });

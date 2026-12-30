@@ -2,7 +2,7 @@
 
 import { Environment, LogLevel, Paddle } from '@paddle/paddle-node-sdk';
 import { useAuthServer } from '@/lib/auth-server';
-import { prisma } from '@/lib/prisma';
+import { db } from '@/lib/prisma';
 import { revalidatePath } from 'next/cache';
 
 export const paddleGetInstance = async () => {
@@ -25,11 +25,7 @@ const paddleGetCustomerId = async (userId) => {
     userId = getUserId();
   }
 
-  const customer = await prisma.paddleUserDetails.findUnique({
-    where: {
-      userId: userId,
-    },
-  });
+  const customer = await db.orm.public.PaddleUserDetails.where({ userId }).first();
 
   return customer?.customerId;
 }
@@ -48,14 +44,10 @@ export const paddleGetCustomer = async (userId) => {
       return null;
     }
 
-    const user = await prisma.user.findUnique({
-      where: {
-        id: userId,
-      },
-      include: {
-        paddleUserDetails: true,
-      },
-    });
+    const user = await db.orm.public.User
+      .where({ id: userId })
+      .include('paddleUserDetails')
+      .first();
 
     // Check if customer exists
     const customerCollection = await paddle.customers.list({
@@ -143,16 +135,10 @@ export const paddleCheckSubscriptionCheckout = async (customerId, maxAttempts = 
 
   // Function to check if subscription data has been updated
   const checkUpdate = async () => {
-    const userDetails = await prisma.paddleUserDetails.findUnique({
-      where: {
-        customerId: customerId,
-      },
-      select: {
-        subId: true,
-        subStatus: true,
-        updatedAt: true,
-      },
-    });
+    const userDetails = await db.orm.public.PaddleUserDetails
+      .where({ customerId })
+      .select('subId', 'subStatus', 'updatedAt')
+      .first();
 
     if (!userDetails) {
       return false;
@@ -198,14 +184,10 @@ export const paddleCancelSubscription = async (subscriptionId) => {
 
     const maxAttempts = 12; // 1 minute total (12 * 5 seconds)
     const checkUpdate = async () => {
-      const userDetails = await prisma.paddleUserDetails.findFirst({
-        where: {
-          subId: subscription.id,
-        },
-        select: {
-          subScheduledChange: true,
-        },
-      });
+      const userDetails = await db.orm.public.PaddleUserDetails
+        .where({ subId: subscription.id })
+        .select('subScheduledChange')
+        .first();
 
       if (!userDetails) {
         return true;
@@ -254,14 +236,10 @@ export const paddleResumeSubscription = async (subscriptionId) => {
 
     const maxAttempts = 12; // 1 minute total (12 * 5 seconds)
     const checkUpdate = async () => {
-      const userDetails = await prisma.paddleUserDetails.findFirst({
-        where: {
-          subId: subscription.id,
-        },
-        select: {
-          subStatus: true,
-        },
-      });
+      const userDetails = await db.orm.public.PaddleUserDetails
+        .where({ subId: subscription.id })
+        .select('subStatus')
+        .first();
 
       if (!userDetails) {
         return true;

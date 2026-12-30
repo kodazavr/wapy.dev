@@ -1,7 +1,7 @@
 'use server';
 
 import { useAuthServer } from '@/lib/auth-server';
-import { prisma } from '@/lib/prisma';
+import { db } from '@/lib/prisma';
 import { addMonths, differenceInDays, isPast } from 'date-fns';
 import { PADDLE_STATUS_MAP, TRIAL_DURATION_MONTHS } from './enum';
 
@@ -89,46 +89,19 @@ export const paddleGetSession = async () => {
     };
   }
 
-  const user = await prisma.user.findUnique({
-    where: {
-      id: getUserId(),
-    },
-    omit: {
-      id: true,
-    },
-    include: {
-      categories: {
-        select: {
-          id: true,
-          name: true,
-          color: true,
-        },
-        orderBy: {
-          name: 'asc'
-        },
-      },
-      paymentMethods: {
-        select: {
-          id: true,
-          name: true,
-          icon: true,
-        },
-        orderBy: {
-          name: 'asc'
-        },
-      },
-      paddleUserDetails: {
-        select: {
-          customerStatus: true,
-          subId: true,
-          subStatus: true,
-          subStartedAt: true,
-          subNextPaymentAt: true,
-          subScheduledChange: true,
-        },
-      },
-    },
-  });
+  const user = await db.orm.public.User
+    .where({ id: getUserId() })
+    .select(
+      'name', 'email', 'emailVerified', 'image', 'createdAt', 'updatedAt', 'timezone',
+      'currency', 'language', 'notifications', 'externalServices', 'trialStartedAt',
+      'fullAccess', 'isBlocked', 'subNextNotification',
+    )
+    .include('categories', (related) => related.select('id', 'name', 'color').orderBy((row) => row.name.asc()))
+    .include('paymentMethods', (related) => related.select('id', 'name', 'icon').orderBy((row) => row.name.asc()))
+    .include('paddleUserDetails', (details) => details.select(
+      'customerStatus', 'subId', 'subStatus', 'subStartedAt', 'subNextPaymentAt', 'subScheduledChange',
+    ))
+    .first();
 
   // Hide sensitive ntfy token data from client
   if (user?.externalServices?.ntfy?.token) {

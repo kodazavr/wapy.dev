@@ -1,7 +1,7 @@
 'use server'
 
 import { useAuthServer } from '@/lib/auth-server';
-import { prisma } from '@/lib/prisma';
+import { db } from '@/lib/prisma';
 
 export async function PushNotificationSubscribe(subscription) {
   const {isAuthenticated, getUserId} = await useAuthServer();
@@ -9,13 +9,8 @@ export async function PushNotificationSubscribe(subscription) {
     throw new Error('Unauthorized');
   }
 
-  const pushSubscription = await prisma.pushSubscription.upsert({
-    where: {
-      userId_endpoint: {
-        userId: getUserId(),
-        endpoint: subscription.endpoint
-      }
-    },
+  const pushSubscription = await db.orm.public.PushSubscription.upsert({
+    conflictOn: ['userId', 'endpoint'],
     update: {
       p256dh: subscription.keys.p256dh,
       auth: subscription.keys.auth
@@ -37,14 +32,12 @@ export async function PushNotificationUnsubscribe(endpoint) {
     throw new Error('Unauthorized');
   }
 
-  const pushSubscription = await prisma.pushSubscription.deleteMany({
-    where: {
-      userId: getUserId(),
-      endpoint
-    }
-  });
+  if (!endpoint) {
+    return { success: false };
+  }
 
-  return pushSubscription ? { success: true } : { success: false };
+  await db.orm.public.PushSubscription.where({ userId: getUserId(), endpoint }).deleteAndCount();
+  return { success: true };
 }
 
 export async function PushNotificationCheckEndpoint(endpoint) {
@@ -57,12 +50,7 @@ export async function PushNotificationCheckEndpoint(endpoint) {
     throw new Error('Unauthorized');
   }
 
-  const pushSubscription = await prisma.pushSubscription.findFirst({
-    where: {
-      userId: getUserId(),
-      endpoint
-    }
-  });
+  const pushSubscription = await db.orm.public.PushSubscription.where({ userId: getUserId(), endpoint }).first();
 
   return pushSubscription ? { success: true } : { success: false };
 }
@@ -73,26 +61,16 @@ export async function PastNotificationsGetUnread() {
     return { notifications: [], unreadCount: 0 };
   }
 
-  const [notifications, unreadCount] = await Promise.all([
-    prisma.pastNotification.findMany({
-      where: {
-        userId: getUserId(),
-      },
-      orderBy: {
-        createdAt: 'desc',
-      },
-      take: 10,
-      omit: {
-        userId: true,
-        subscriptionId: true,
-      },
-    }),
-    prisma.pastNotification.count({
-      where: {
-        userId: getUserId(),
-        read: false,
-      },
-    }),
+  const [notifications, { count: unreadCount }] = await Promise.all([
+    db.orm.public.PastNotification
+      .where({ userId: getUserId() })
+      .select('id', 'title', 'message', 'type', 'read', 'createdAt', 'updatedAt')
+      .orderBy((row) => row.createdAt.desc())
+      .limit(10)
+      .all(),
+    db.orm.public.PastNotification
+      .where({ userId: getUserId(), read: false })
+      .aggregate((aggregate) => ({ count: aggregate.count() })),
   ]);
 
   return {
@@ -107,12 +85,7 @@ export async function PastNotificationsMarkAsRead(id) {
     return { success: false };
   }
 
-  await prisma.pastNotification.delete({
-    where: {
-      id: id,
-      userId: getUserId(),
-    },
-  });
+  await db.orm.public.PastNotification.where({ id, userId: getUserId() }).deleteFirst();
 
   return { success: true };
 }
@@ -123,11 +96,7 @@ export async function PastNotificationsMarkAllAsRead() {
     return { success: false };
   }
 
-  await prisma.pastNotification.deleteMany({
-    where: {
-      userId: getUserId(),
-    },
-  });
+  await db.orm.public.PastNotification.where({ userId: getUserId() }).deleteAndCount();
 
   return { success: true };
 }

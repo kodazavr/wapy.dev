@@ -1,9 +1,9 @@
 import { headers } from 'next/headers';
 import { betterAuth } from 'better-auth';
-import { prismaAdapter } from 'better-auth/adapters/prisma';
+import { prismaAdapter } from '@prisma/orm-better-auth';
 import { nextCookies } from 'better-auth/next-js';
 import { magicLink, emailOTP, genericOAuth } from 'better-auth/plugins';
-import { prisma } from '@/lib/prisma';
+import { db } from '@/lib/prisma';
 import { siteConfig } from '@/components/config';
 import { mailFrom, mailSend } from '@/lib/mail';
 
@@ -55,9 +55,7 @@ export const auth = betterAuth({
   appName: siteConfig.name,
   baseURL: siteConfig.url,
   secret: process.env.AUTH_SECRET,
-  database: prismaAdapter(prisma, {
-    provider: 'postgresql',
-  }),
+  database: prismaAdapter(db),
   emailAndPassword: {
     enabled: false,
   },
@@ -81,19 +79,9 @@ export const auth = betterAuth({
   },
   user: {
     additionalFields: {
-			isBlocked: {
-        type: "boolean",
-        required: false,
-      },
-			language: {
-        type: "string",
-        required: false,
-      },
-			externalServices: {
-        type: "json",
-        required: false,
-      },
-		},
+      isBlocked: { type: 'boolean', required: true, input: false, defaultValue: false },
+      language: { type: 'string', required: true, input: false, defaultValue: 'en' },
+    },
   },
   account: {
     encryptOAuthTokens: true,

@@ -1,7 +1,7 @@
 'use server';
 
 import { useAuthServer } from '@/lib/auth-server';
-import { prisma } from '@/lib/prisma';
+import { db } from '@/lib/prisma';
 import { ValidateLanguageCode } from '@/components/language/validate';
 
 export async function UserLanguageSet(language) {
@@ -15,14 +15,7 @@ export async function UserLanguageSet(language) {
     return { success: false, error: 'invalid' };
   }
 
-  await prisma.user.update({
-    where: {
-      id: getUserId(),
-    },
-    data: {
-      language: validatedLanguage
-    }
-  });
+  await db.orm.public.User.where({ id: getUserId() }).updateFirst({ language: validatedLanguage });
 
   return { success: true };
 }

@@ -2,7 +2,7 @@
 
 import { getTranslations } from 'next-intl/server';
 import { useAuthServer } from '@/lib/auth-server';
-import { prisma } from '@/lib/prisma';
+import { db } from '@/lib/prisma';
 import { z } from 'zod';
 import { DefaultCategories } from '@/config/categories';
 import { DefaultPaymentMethods } from '@/config/payment-methods';
@@ -34,14 +34,12 @@ export const UserLoadDefaultCategories = async () => {
     throw new Error('Unauthorized');
   }
 
-  const createdCategories = await prisma.category.createManyAndReturn({
-    data: Object.entries(DefaultCategories).map(([name, color]) => ({
+  const createdCategories = await db.orm.public.Category
+    .createAll(Object.entries(DefaultCategories).map(([name, color]) => ({
       userId: getUserId(),
       name: name,
       color: color
-    })),
-    skipDuplicates: true,
-  });
+    })), { onConflict: 'skip' });
 
   if (!createdCategories) {
     throw new Error('Failed to create default categories');
@@ -65,12 +63,7 @@ export const UserRemoveCategory = async (id) => {
     throw new Error('Invalid category id');
   }
 
-  const deletedCategory = await prisma.category.delete({
-    where: {
-      id: validatedData.id,
-      userId: getUserId(),
-    },
-  });
+  const deletedCategory = await db.orm.public.Category.where({ id: validatedData.id, userId: getUserId() }).deleteFirst();
 
   if (!deletedCategory) {
     throw new Error('Failed to delete category');
@@ -98,16 +91,8 @@ export const UserSaveCategory = async (category) => {
   }
 
   const updatedCategory = validatedData.id ?
-    await prisma.category.update({
-      where: { id: validatedData.id, userId: userId },
-      data: validatedData
-    }) :
-    await prisma.category.create({
-      data: {
-        ...validatedData,
-        userId: userId,
-      }
-    });
+    await db.orm.public.Category.where({ id: validatedData.id, userId }).updateFirst(validatedData) :
+    await db.orm.public.Category.create({ ...validatedData, userId });
 
   if (!updatedCategory) {
     throw new Error('Failed to update category');
@@ -126,14 +111,12 @@ export const UserLoadDefaultPaymentMethods = async () => {
     throw new Error('Unauthorized');
   }
 
-  const createdPaymentMethods = await prisma.paymentMethod.createManyAndReturn({
-    data: Object.entries(DefaultPaymentMethods).map(([name, icon]) => ({
+  const createdPaymentMethods = await db.orm.public.PaymentMethod
+    .createAll(Object.entries(DefaultPaymentMethods).map(([name, icon]) => ({
       userId: getUserId(),
       name: name,
       icon: icon
-    })),
-    skipDuplicates: true,
-  });
+    })), { onConflict: 'skip' });
 
   if (!createdPaymentMethods) {
     throw new Error('Failed to create default payment methods');
@@ -157,9 +140,7 @@ export const UserRemovePaymentMethod = async (id) => {
     throw new Error('Invalid payment method id');
   }
 
-  const deletedPaymentMethod = await prisma.paymentMethod.delete({
-    where: { id: validatedData.id, userId: getUserId() }
-  });
+  const deletedPaymentMethod = await db.orm.public.PaymentMethod.where({ id: validatedData.id, userId: getUserId() }).deleteFirst();
 
   if (!deletedPaymentMethod) {
     throw new Error('Failed to delete payment method');
@@ -187,16 +168,8 @@ export const UserSavePaymentMethod = async (paymentMethod) => {
   }
 
   const updatedPaymentMethod = validatedData.id ?
-    await prisma.paymentMethod.update({
-      where: { id: validatedData.id, userId: userId },
-      data: validatedData
-    }) :
-    await prisma.paymentMethod.create({
-      data: {
-        ...validatedData,
-        userId: userId
-      }
-    });
+    await db.orm.public.PaymentMethod.where({ id: validatedData.id, userId }).updateFirst(validatedData) :
+    await db.orm.public.PaymentMethod.create({ ...validatedData, userId });
 
   if (!updatedPaymentMethod) {
     throw new Error('Failed to update payment method');
@@ -220,14 +193,7 @@ export const UserUpdateTimezone = async (timezone) => {
     throw new Error('Invalid timezone data');
   }
 
-  const updated = await prisma.user.update({
-    where: {
-      id: getUserId(),
-    },
-    data: {
-      timezone: validatedData,
-    }
-  });
+  const updated = await db.orm.public.User.where({ id: getUserId() }).updateFirst({ timezone: validatedData });
 
   if (!updated) {
     return { success: false, timezone: validatedData };
@@ -247,14 +213,7 @@ export const UserUpdateCurrency = async (currency) => {
     throw new Error('Invalid currency data');
   }
 
-  const updated = await prisma.user.update({
-    where: {
-      id: getUserId(),
-    },
-    data: {
-      currency: validatedData,
-    }
-  });
+  const updated = await db.orm.public.User.where({ id: getUserId() }).updateFirst({ currency: validatedData });
 
   if (!updated) {
     return { success: false, currency: validatedData };
@@ -274,21 +233,16 @@ export const UserUpdateNotifications = async (notifications) => {
     throw new Error('Invalid notifications data');
   }
 
-  const updated = await prisma.user.update({
-    where: {
-      id: getUserId(),
-    },
-    data: {
-      notifications: validatedData.map(notification => {
-        if (notification.due === 0 && notification.time !== 'INSTANT') {
-          return {
-            ...notification,
-            time: 'INSTANT'
-          };
-        }
-        return notification;
-      }),
-    }
+  const updated = await db.orm.public.User.where({ id: getUserId() }).updateFirst({
+    notifications: validatedData.map(notification => {
+      if (notification.due === 0 && notification.time !== 'INSTANT') {
+        return {
+          ...notification,
+          time: 'INSTANT'
+        };
+      }
+      return notification;
+    }),
   });
 
   if (!updated) {
@@ -309,14 +263,7 @@ export const UserUpdateName = async (name) => {
     throw new Error('Invalid name data');
   }
 
-  const updated = await prisma.user.update({
-    where: {
-      id: getUserId(),
-    },
-    data: {
-      name: validatedData,
-    }
-  });
+  const updated = await db.orm.public.User.where({ id: getUserId() }).updateFirst({ name: validatedData });
 
   if (!updated) {
     return { success: false, name: validatedData };
@@ -331,57 +278,19 @@ export const UserExportData = async () => {
     throw new Error('Unauthorized');
   }
 
-  const user = await prisma.user.findUnique({
-    where: {
-      id: getUserId(),
-    },
-    select: {
-      name: true,
-      timezone: true,
-      currency: true,
-      notifications: true,
-      categories: {
-        select: {
-          name: true,
-          color: true
-        }
-      },
-      paymentMethods: {
-        select: {
-          name: true,
-          icon: true
-        }
-      },
-      subscriptions: {
-        select: {
-          name: true,
-          logo: true,
-          enabled: true,
-          price: true,
-          currency: true,
-          paymentDate: true,
-          untilDate: true,
-          timezone: true,
-          cycle: true,
-          url: true,
-          notes: true,
-          categories: {
-            select: {
-              name: true,
-              color: true
-            }
-          },
-          paymentMethods: {
-            select: {
-              name: true,
-              icon: true
-            }
-          },
-          notifications: true,
-        }
-      }
-    }
-  });
+  const user = await db.orm.public.User
+    .where({ id: getUserId() })
+    .select('name', 'timezone', 'currency', 'notifications')
+    .include('categories', (related) => related.select('name', 'color'))
+    .include('paymentMethods', (related) => related.select('name', 'icon'))
+    .include('subscriptions', (subscriptions) => subscriptions
+      .select(
+        'name', 'logo', 'enabled', 'price', 'currency', 'paymentDate', 'untilDate',
+        'timezone', 'cycle', 'url', 'notes', 'notifications',
+      )
+      .include('categories', (categories) => categories.select('name', 'color'))
+      .include('paymentMethods', (methods) => methods.select('name', 'icon')))
+    .first();
 
   return {
     user: {
@@ -411,37 +320,33 @@ export const UserSaveNtfy = async (config) => {
   const userId = getUserId();
 
   // Use Prisma transaction
-  const updated = await prisma.$transaction(async (tx) => {
+  const updated = await db.transaction(async (tx) => {
     // Get current user data
-    const user = await tx.user.findUnique({
-      where: { id: userId },
-      select: { externalServices: true }
-    });
+    const user = await tx.orm.public.User
+      .where({ id: userId })
+      .select('externalServices')
+      .forUpdate()
+      .first();
 
     const currentServices = user?.externalServices || {};
 
-    return await tx.user.update({
-      where: {
-        id: userId,
+    return await tx.orm.public.User.where({ id: userId }).updateFirst({
+      externalServices: {
+        ...currentServices,
+        ntfy: validatedData.enabled === false
+          // If only disabling, just set enabled to false
+          ? {
+              ...(currentServices.ntfy || {}),
+              enabled: false,
+            }
+          : {
+              ...validatedData,
+              // Change token if necessary (full of *, since it's hidden on client component)
+              token: (validatedData.token && validatedData.token.match(/^\*+$/))
+                ? currentServices?.ntfy?.token
+                : validatedData.token,
+          },
       },
-      data: {
-        externalServices: {
-          ...currentServices,
-          ntfy: validatedData.enabled === false
-            // If only disabling, just set enabled to false
-            ? {
-                ...(currentServices.ntfy || {}),
-                enabled: false,
-              }
-            : {
-                ...validatedData,
-                // Change token if necessary (full of *, since it's hidden on client component)
-                token: (validatedData.token && validatedData.token.match(/^\*+$/))
-                  ? currentServices?.ntfy?.token
-                  : validatedData.token,
-            },
-        },
-      }
     });
   });
 
@@ -462,10 +367,10 @@ export const UserTestNtfy = async (config) => {
 
   // If token is all asterisks, get the real token from database
   if (validatedData.token && validatedData.token.match(/^\*+$/)) {
-    const user = await prisma.user.findUnique({
-      where: { id: getUserId() },
-      select: { externalServices: true }
-    });
+    const user = await db.orm.public.User
+      .where({ id: getUserId() })
+      .select('externalServices')
+      .first();
 
     const storedToken = user?.externalServices?.ntfy?.token;
     if (storedToken) {
@@ -509,31 +414,27 @@ export const UserSaveWebhook = async (config) => {
   const userId = getUserId();
 
   // Use Prisma transaction
-  const updated = await prisma.$transaction(async (tx) => {
+  const updated = await db.transaction(async (tx) => {
     // Get current user data
-    const user = await tx.user.findUnique({
-      where: { id: userId },
-      select: { externalServices: true }
-    });
+    const user = await tx.orm.public.User
+      .where({ id: userId })
+      .select('externalServices')
+      .forUpdate()
+      .first();
 
     const currentServices = user?.externalServices || {};
 
-    return await tx.user.update({
-      where: {
-        id: userId,
+    return await tx.orm.public.User.where({ id: userId }).updateFirst({
+      externalServices: {
+        ...currentServices,
+        webhook: validatedData.enabled === false
+          // If only disabling, just set enabled to false
+          ? {
+              ...(currentServices.webhook || {}),
+              enabled: false,
+            }
+          : validatedData,
       },
-      data: {
-        externalServices: {
-          ...currentServices,
-          webhook: validatedData.enabled === false
-            // If only disabling, just set enabled to false
-            ? {
-                ...(currentServices.webhook || {}),
-                enabled: false,
-              }
-            : validatedData,
-        },
-      }
     });
   });
 
@@ -577,31 +478,27 @@ export const UserSaveDiscord = async (config) => {
   const userId = getUserId();
 
   // Use Prisma transaction
-  const updated = await prisma.$transaction(async (tx) => {
+  const updated = await db.transaction(async (tx) => {
     // Get current user data
-    const user = await tx.user.findUnique({
-      where: { id: userId },
-      select: { externalServices: true }
-    });
+    const user = await tx.orm.public.User
+      .where({ id: userId })
+      .select('externalServices')
+      .forUpdate()
+      .first();
 
     const currentServices = user?.externalServices || {};
 
-    return await tx.user.update({
-      where: {
-        id: userId,
+    return await tx.orm.public.User.where({ id: userId }).updateFirst({
+      externalServices: {
+        ...currentServices,
+        discord: validatedData.enabled === false
+          // If only disabling, just set enabled to false
+          ? {
+              ...(currentServices.discord || {}),
+              enabled: false,
+            }
+          : validatedData,
       },
-      data: {
-        externalServices: {
-          ...currentServices,
-          discord: validatedData.enabled === false
-            // If only disabling, just set enabled to false
-            ? {
-                ...(currentServices.discord || {}),
-                enabled: false,
-              }
-            : validatedData,
-        },
-      }
     });
   });
 
@@ -652,31 +549,27 @@ export const UserSaveSlack = async (config) => {
   const userId = getUserId();
 
   // Use Prisma transaction
-  const updated = await prisma.$transaction(async (tx) => {
+  const updated = await db.transaction(async (tx) => {
     // Get current user data
-    const user = await tx.user.findUnique({
-      where: { id: userId },
-      select: { externalServices: true }
-    });
+    const user = await tx.orm.public.User
+      .where({ id: userId })
+      .select('externalServices')
+      .forUpdate()
+      .first();
 
     const currentServices = user?.externalServices || {};
 
-    return await tx.user.update({
-      where: {
-        id: userId,
+    return await tx.orm.public.User.where({ id: userId }).updateFirst({
+      externalServices: {
+        ...currentServices,
+        slack: validatedData.enabled === false
+          // If only disabling, just set enabled to false
+          ? {
+              ...(currentServices.slack || {}),
+              enabled: false,
+            }
+          : validatedData,
       },
-      data: {
-        externalServices: {
-          ...currentServices,
-          slack: validatedData.enabled === false
-            // If only disabling, just set enabled to false
-            ? {
-                ...(currentServices.slack || {}),
-                enabled: false,
-              }
-            : validatedData,
-        },
-      }
     });
   });
 

@@ -15,7 +15,7 @@ import {
   differenceInMinutes,
   differenceInWeeks,
 } from 'date-fns';
-import { prisma } from '@/lib/prisma';
+import { db } from '@/lib/prisma';
 import {
   UserSubscriptionSendNotification,
   UserSubscriptionSendEmail,
@@ -37,20 +37,12 @@ const UserSubscriptionNotifications = async (rightNow) => {
     return;
   }
 
-  const users = await prisma.user.findMany({
-    where: {
-      isBlocked: false,
-      fullAccess: false,
-      subNextNotification: {
-        not: null,
-        lte: rightNow,
-      },
-    },
-    include: {
-      push: true,
-      paddleUserDetails: true,
-    },
-  });
+  const users = await db.orm.public.User
+    .where({ isBlocked: false, fullAccess: false })
+    .where((user) => user.subNextNotification.lte(rightNow))
+    .include('push')
+    .include('paddleUserDetails')
+    .all();
 
   const startTime = performance.now();
   const promises = [];
@@ -91,16 +83,11 @@ const UserSubscriptionNotifications = async (rightNow) => {
       // Set next notification date to current + 1 day
       const nextDate = addDays(nextNotificationDate, 1);
       promises.push(
-        prisma.user.update({
-          where: {
-            id: user.id,
-          },
-          data: {
-            subNextNotification: isPast(paymentDate) && isPast(nextDate) ? null :
-              isPast(paymentDate) ? nextDate :
-              isPast(nextDate) ? paymentDate :
-              isAfter(paymentDate, nextDate) ? paymentDate : nextDate,
-          }
+        db.orm.public.User.where({ id: user.id }).updateFirst({
+          subNextNotification: isPast(paymentDate) && isPast(nextDate) ? null :
+            isPast(paymentDate) ? nextDate :
+            isPast(nextDate) ? paymentDate :
+            isAfter(paymentDate, nextDate) ? paymentDate : nextDate,
         })
       );
     } else if (paddleStatus.status === PADDLE_STATUS_MAP.trialExpired) {
@@ -134,10 +121,7 @@ const UserSubscriptionNotifications = async (rightNow) => {
 
       // Set next notification to null
       promises.push(
-        prisma.user.update({
-          where: { id: user.id },
-          data: { subNextNotification: null }
-        })
+        db.orm.public.User.where({ id: user.id }).updateFirst({ subNextNotification: null })
       );
     } else {
       pastNotificationData.title = t('subscription.reminder.title', { siteName: siteConfig.name });
@@ -167,16 +151,11 @@ const UserSubscriptionNotifications = async (rightNow) => {
       ));
 
       promises.push(
-        prisma.user.update({
-          where: { id: user.id },
-          data: { subNextNotification: null }
-        })
+        db.orm.public.User.where({ id: user.id }).updateFirst({ subNextNotification: null })
       );
     }
 
-    promises.push(prisma.pastNotification.create({
-      data: pastNotificationData,
-    }));
+    promises.push(db.orm.public.PastNotification.create(pastNotificationData));
   }
 
   await Promise.allSettled(promises);
@@ -191,26 +170,12 @@ export async function GET() {
 
   await UserSubscriptionNotifications(rightNow);
 
-  const subscriptions = await prisma.subscription.findMany({
-    where: {
-      enabled: true,
-      nextNotificationTime: {
-        not: null,
-        lte: rightNow,
-      },
-      user: {
-        isBlocked: false,
-      }
-    },
-    include: {
-      user: {
-        include: {
-          push: true,
-          paddleUserDetails: true,
-        }
-      }
-    }
-  });
+  const subscriptions = await db.orm.public.Subscription
+    .where({ enabled: true })
+    .where((subscription) => subscription.nextNotificationTime.lte(rightNow))
+    .where((subscription) => subscription.user.some({ isBlocked: false }))
+    .include('user', (user) => user.include('push').include('paddleUserDetails'))
+    .all();
 
   const startTime = performance.now();
   const promises = [];
@@ -375,25 +340,19 @@ export async function GET() {
 
     // Update subscription
     const nextNotificationDate = SubscriptionGetNextNotificationDate(subscription);
-    promises.push(prisma.subscription.update({
-      where: {
-        id: subscription.id,
-        userId: subscription.userId,
-      },
-      data: {
+    promises.push(db.orm.public.Subscription
+      .where({ id: subscription.id, userId: subscription.userId })
+      .updateFirst({
         nextNotificationTime: nextNotificationDate ? nextNotificationDate.date : null,
         nextNotificationDetails: nextNotificationDate ? nextNotificationDate.details : {},
-      },
-    }));
+      }));
 
-    promises.push(prisma.pastNotification.create({
-      data: {
-        userId: subscription.userId,
-        title: title,
-        message: message,
-        type: 'PAYMENT_DUE',
-        subscriptionId: subscription.id,
-      },
+    promises.push(db.orm.public.PastNotification.create({
+      userId: subscription.userId,
+      title,
+      message,
+      type: 'PAYMENT_DUE',
+      subscriptionId: subscription.id,
     }));
   }
 

@@ -2,7 +2,7 @@
 
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
-import { prisma } from '@/lib/prisma';
+import { db } from '@/lib/prisma';
 import { useAuthServer } from '@/lib/auth-server';
 import {
   SchemaSubscriptionId,
@@ -22,31 +22,16 @@ export const SubscriptionGet = async (subscriptionId, userId) => {
     return null;
   }
 
-  const subscription = await prisma.subscription.findUnique({
-    where: {
-      id: subscriptionId,
-      userId: userId,
-    },
-    include: {
-      categories: {
-        select: {
-          id: true,
-          name: true,
-          color: true,
-        },
-      },
-      paymentMethods: {
-        select: {
-          id: true,
-          name: true,
-          icon: true,
-        },
-      },
-    },
-    omit: {
-      userId: true,
-    },
-  });
+  const subscription = await db.orm.public.Subscription
+    .where({ id: subscriptionId, userId })
+    .select(
+      'id', 'name', 'logo', 'enabled', 'price', 'currency', 'paymentDate', 'untilDate',
+      'timezone', 'cycle', 'url', 'notes', 'notifications', 'nextNotificationTime',
+      'nextNotificationDetails', 'createdAt', 'updatedAt',
+    )
+    .include('categories', (related) => related.select('id', 'name', 'color'))
+    .include('paymentMethods', (related) => related.select('id', 'name', 'icon'))
+    .first();
 
   if (!subscription) {
     return null;
@@ -66,72 +51,27 @@ export const SubscriptionGetPastPaymentsStats = async (subscriptionId, userId) =
   }
 
   const rightNow = new Date();
-  const [total, thisYear, lastPayments] = (await Promise.allSettled([
-    prisma.pastPayment.groupBy({
-      by: [
-        'currency'
-      ],
-      where: {
-        subscriptionId: subscriptionId,
-        userId: userId,
-      },
-      _count: {
-        _all: true,
-      },
-      _sum: {
-        price: true,
-      },
-    }),
-    prisma.pastPayment.groupBy({
-      by: [
-        'currency'
-      ],
-      where: {
-        subscriptionId: subscriptionId,
-        paidAt: {
-          gte: subYears(rightNow, 1),
-          lt: rightNow,
-        },
-      },
-      _count: {
-        _all: true,
-      },
-      _sum: {
-        price: true,
-      },
-    }),
-    prisma.pastPayment.findMany({
-      where: {
-        subscriptionId: subscriptionId,
-        userId: userId,
-      },
-      orderBy: {
-        paidAt: 'desc'
-      },
-      take: 20,
-      select: {
-        price: true,
-        currency: true,
-        paymentDate: true,
-        paidAt: true,
-      },
-    }),
-  ])).map(r => r?.value);
+  const payments = db.orm.public.PastPayment.where({ subscriptionId, userId });
+  const [total, thisYear, lastPayments] = await Promise.all([
+    payments.groupBy('currency').aggregate((group) => ({ count: group.count(), sum: group.sum('price') })),
+    payments
+      .where((payment) => payment.paidAt.gte(subYears(rightNow, 1)))
+      .where((payment) => payment.paidAt.lt(rightNow))
+      .groupBy('currency')
+      .aggregate((group) => ({ count: group.count(), sum: group.sum('price') })),
+    payments
+      .select('price', 'currency', 'paymentDate', 'paidAt')
+      .orderBy((payment) => payment.paidAt.desc())
+      .limit(20)
+      .all(),
+  ]);
 
   return {
-    totalCount: total.reduce((sum, item) => sum + (item?._count?._all || 0), 0),
-    total: total.map( item => ({
-      currency: item.currency,
-      count: item?._count?._all || 0,
-      sum: item?._sum?.price || 0,
-    }) ),
-    yearCount: thisYear.reduce((sum, item) => sum + (item?._count?._all || 0), 0),
-    year: thisYear.map( item => ({
-      currency: item.currency,
-      count: item?._count?._all || 0,
-      sum: item?._sum?.price || 0,
-    }) ),
-    lastPayments: lastPayments,
+    totalCount: total.reduce((sum, item) => sum + item.count, 0),
+    total,
+    yearCount: thisYear.reduce((sum, item) => sum + item.count, 0),
+    year: thisYear,
+    lastPayments,
   };
 };
 
@@ -148,30 +88,22 @@ export async function SubscriptionActionMarkAsPaid(subscriptionId, userId, price
   });
 
   const operations = [
-    prisma.subscription.update({
-      where: {
-        id: subscription.id,
-        userId: userId,
-      },
-      data: {
-        paymentDate: nextPaymentDate ?? subscription.paymentDate,
-        enabled: !!nextPaymentDate,
-        nextNotificationTime: nextPaymentDate ? nextNotificationDate?.date : null,
-        nextNotificationDetails: nextPaymentDate ? nextNotificationDate?.details : {},
-      },
+    db.orm.public.Subscription.where({ id: subscription.id, userId }).updateFirst({
+      paymentDate: nextPaymentDate ?? subscription.paymentDate,
+      enabled: !!nextPaymentDate,
+      nextNotificationTime: nextPaymentDate ? nextNotificationDate?.date : null,
+      nextNotificationDetails: nextPaymentDate ? nextNotificationDate?.details : {},
     }),
   ];
 
   if (price) {
     operations.push(
-      prisma.pastPayment.create({
-        data: {
-          userId: userId,
-          subscriptionId: subscription.id,
-          price: (typeof price === 'number') ? price : subscription.price,
-          currency: subscription.currency,
-          paymentDate: subscription.paymentDate,
-        },
+      db.orm.public.PastPayment.create({
+        userId,
+        subscriptionId: subscription.id,
+        price: (typeof price === 'number') ? price : subscription.price,
+        currency: subscription.currency,
+        paymentDate: subscription.paymentDate,
       })
     );
   }
@@ -231,52 +163,6 @@ export async function SubscriptionActionEdit(data) {
     return null;
   }
 
-  // If an ID is provided, verify the subscription exists and belongs to the user
-  if (parsedData.data.id) {
-    const existingSubscription = await prisma.subscription.findUnique({
-      where: {
-        id: parsedData.data.id,
-        userId: getUserId(),
-      },
-      select: {
-        id: true
-      }
-    });
-
-    if (!existingSubscription) {
-      console.warn('Unauthorized subscription update attempt');
-      return null;
-    }
-  }
-
-  // Create new categories first
-  const createdCategories = await prisma.category.createManyAndReturn({
-    data: parsedData.data.categories.filter(c => !c.id).map(category => ({
-      name: category.name,
-      color: category.color,
-      userId: getUserId()
-    })),
-    skipDuplicates: true,
-  });
-
-  // Merge existing and created categories
-  const existingCategories = parsedData.data.categories.filter(c => c.id);
-  const allCategories = [...existingCategories, ...createdCategories];
-
-  // Create new payment methods first
-  const createdPaymentMethods = await prisma.paymentMethod.createManyAndReturn({
-    data: parsedData.data.paymentMethods.filter(c => !c.id).map(paymentMethod => ({
-      name: paymentMethod.name,
-      icon: paymentMethod.icon,
-      userId: getUserId()
-    })),
-    skipDuplicates: true,
-  });
-
-  // Merge existing and created payment methods
-  const existingPaymentMethods = parsedData.data.paymentMethods.filter(c => c.id);
-  const allPaymentMethods = [...existingPaymentMethods, ...createdPaymentMethods];
-
   // Prepare base subscription data
   const nextNotificationDate = SubscriptionGetNextNotificationDate(parsedData.data);
   const baseSubscriptionData = {
@@ -303,32 +189,62 @@ export async function SubscriptionActionEdit(data) {
     return null;
   }
 
-  await prisma.subscription.upsert({
-    where: {
-      id: parsedData.data?.id || '',
-      userId: getUserId(),
-    },
-    update: {
-      ...baseSubscriptionData,
-      categories: {
-        set: [], // First disconnect all categories
-        connect: allCategories.map(c => ({ id: c.id }))
-      },
-      paymentMethods: {
-        set: [], // First disconnect all payment methods
-        connect: allPaymentMethods.map(c => ({ id: c.id }))
-      },
-    },
-    create: {
-      ...baseSubscriptionData,
-      categories: {
-        connect: allCategories.map(c => ({ id: c.id }))
-      },
-      paymentMethods: {
-        connect: allPaymentMethods.map(c => ({ id: c.id }))
-      },
+  const userId = getUserId();
+  const saved = await db.transaction(async (tx) => {
+    const { Subscription, Category, PaymentMethod } = tx.orm.public;
+    const id = parsedData.data.id;
+    const subscription = id
+      ? await Subscription.where({ id, userId }).updateFirst(baseSubscriptionData)
+      : await Subscription.create(baseSubscriptionData);
+
+    if (!subscription) {
+      return false;
     }
+
+    const { categories = [], paymentMethods = [] } = parsedData.data;
+    const newCategories = categories.filter((category) => !category.id);
+    const newMethods = paymentMethods.filter((method) => !method.id);
+    const existingCategoryIds = categories.flatMap(({ id }) => id ? [id] : []);
+    const existingMethodIds = paymentMethods.flatMap(({ id }) => id ? [id] : []);
+
+    const existingCategories = await Category.where({ userId })
+      .where((category) => category.id.in(existingCategoryIds)).select('id').all();
+    const existingMethods = await PaymentMethod.where({ userId })
+      .where((method) => method.id.in(existingMethodIds)).select('id').all();
+
+    if (existingCategories.length !== new Set(existingCategoryIds).size ||
+        existingMethods.length !== new Set(existingMethodIds).size) {
+      throw new Error('Invalid subscription category or payment method');
+    }
+
+    const createdCategories = newCategories.length ? await Category.createAll(
+      newCategories.map(({ name, color }) => ({ name, color, userId })),
+      { onConflict: 'skip' },
+    ) : [];
+    const createdMethods = newMethods.length ? await PaymentMethod.createAll(
+      newMethods.map(({ name, icon }) => ({ name, icon, userId })),
+      { onConflict: 'skip' },
+    ) : [];
+    const categoryKeys = [...existingCategories, ...createdCategories].map(({ id }) => ({ id }));
+    const methodKeys = [...existingMethods, ...createdMethods].map(({ id }) => ({ id }));
+
+    if (id) {
+      await tx.execute(tx.raw.sql`DELETE FROM "public"."_CategoryToSubscription" WHERE "B" = ${id}`.affectedCount().build());
+      await tx.execute(tx.raw.sql`DELETE FROM "public"."_PaymentMethodToSubscription" WHERE "B" = ${id}`.affectedCount().build());
+    }
+
+    if (categoryKeys.length || methodKeys.length) {
+      await Subscription.where({ id: subscription.id, userId }).updateFirst({
+        ...(categoryKeys.length ? { categories: (categories) => categories.connect(categoryKeys) } : {}),
+        ...(methodKeys.length ? { paymentMethods: (paymentMethods) => paymentMethods.connect(methodKeys) } : {}),
+      });
+    }
+    return true;
   });
+
+  if (!saved) {
+    return null;
+  }
 
   revalidatePath('/');
   redirect('/');
@@ -349,12 +265,7 @@ export async function SubscriptionActionDelete(subscriptionId, userId = undefine
     return false;
   }
 
-  await prisma.subscription.delete({
-    where: {
-      id: subscription.id,
-      userId: subscription.userId,
-    }
-  });
+  await db.orm.public.Subscription.where({ id: subscription.id, userId: subscription.userId }).deleteFirst();
   revalidatePath('/');
   redirect('/');
   return { success: true };

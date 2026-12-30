@@ -2,7 +2,7 @@
 
 import { getTranslations } from 'next-intl/server';
 import { withAuth } from '@/lib/with-auth';
-import { prisma } from '@/lib/prisma';
+import { db } from '@/lib/prisma';
 import { SubscriptionReports } from '@/components/subscriptions/reports';
 import { paddleGetSession } from '@/lib/paddle/status';
 import { SubscriptionGuard } from '@/components/subscription-guard';
@@ -10,36 +10,13 @@ import { SubscriptionGuard } from '@/components/subscription-guard';
 const PageReports = async () => {
   const { session, paddleStatus } = await paddleGetSession();
 
-  const subscriptions = await prisma.subscription.findMany({
-    where: {
-      userId: session?.user?.id,
-    },
-    include: {
-      categories: {
-        select: {
-          name: true,
-          color: true
-        }
-      },
-      paymentMethods: {
-        select: {
-          name: true,
-          icon: true
-        }
-      },
-    },
-    omit: {
-      userId: true,
-      createdAt: true,
-      updatedAt: true,
-      nextNotificationTime: true,
-      nextNotificationDetails: true,
-      notes: true,
-    },
-    orderBy: {
-      paymentDate: 'asc'
-    }
-  });
+  const subscriptions = await db.orm.public.Subscription
+    .where({ userId: session?.user?.id })
+    .select('id', 'name', 'logo', 'enabled', 'price', 'currency', 'paymentDate', 'untilDate', 'timezone', 'cycle', 'url', 'notifications')
+    .include('categories', (related) => related.select('name', 'color'))
+    .include('paymentMethods', (related) => related.select('name', 'icon'))
+    .orderBy((row) => row.paymentDate.asc())
+    .all();
 
   return (
     <SubscriptionGuard paddleStatus={paddleStatus}>

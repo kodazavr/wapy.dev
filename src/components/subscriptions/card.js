@@ -510,7 +510,7 @@ const SubscriptionPaymentMethods = ({ subscription }) => {
 
 const SubscriptionPastPaymentCount = ({ subscription }) => {
   const t = useTranslations('components.subscriptions.card.pastPayments');
-  const paymentCount = subscription?._count?.pastPayments || 0;
+  const paymentCount = subscription?.pastPayments || 0;
 
   if (paymentCount === 0) {
     return false;
