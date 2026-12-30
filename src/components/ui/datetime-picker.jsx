@@ -726,12 +726,12 @@ function TimePicker({
           <ChevronDownIcon className="ml-2 size-4 shrink-0 opacity-50" />
         </Button>
       </PopoverTrigger>
-      <PopoverContent className="p-0" side="top">
-        <div className="flex-col gap-2 p-2">
-          <div className="flex h-56 grow">
+      <PopoverContent className="w-auto p-0" side="top">
+        <div className="p-2">
+          <div className="flex h-56 gap-1">
             {(!timePicker || timePicker.hour) && (
-              <ScrollArea className="h-full grow">
-                <div className="flex grow flex-col items-stretch overflow-y-auto pe-2 pb-2">
+              <ScrollArea className="h-full w-16 shrink-0">
+                <div className="flex flex-col pe-2.5 pb-2">
                   {hours.map(v => (
                     <div
                       key={v.value}
@@ -750,8 +750,8 @@ function TimePicker({
               </ScrollArea>
             )}
             {(!timePicker || timePicker.minute) && (
-              <ScrollArea className="h-full grow">
-                <div className="flex grow flex-col items-stretch overflow-y-auto pe-2 pb-2">
+              <ScrollArea className="h-full w-16 shrink-0">
+                <div className="flex flex-col pe-2.5 pb-2">
                   {minutes.map(v => (
                     <div
                       key={v.value}
@@ -770,8 +770,8 @@ function TimePicker({
               </ScrollArea>
             )}
             {(!timePicker || timePicker.second) && (
-              <ScrollArea className="h-full grow">
-                <div className="flex grow flex-col items-stretch overflow-y-auto pe-2 pb-48">
+              <ScrollArea className="h-full w-16 shrink-0">
+                <div className="flex flex-col pe-2.5 pb-48">
                   {seconds.map(v => (
                     <div
                       key={v.value}
@@ -790,8 +790,8 @@ function TimePicker({
               </ScrollArea>
             )}
             {use12HourFormat && (
-              <ScrollArea className="h-full grow">
-                <div className="flex grow flex-col items-stretch overflow-y-auto pe-2">
+              <ScrollArea className="h-full w-16 shrink-0">
+                <div className="flex flex-col pe-2.5">
                   {ampmOptions.map(v => (
                     <TimeItem
                       key={v.value}
@@ -816,14 +816,14 @@ const TimeItem = ({ option, selected, onSelect, className, disabled }) => {
   return (
     <Button
       variant="ghost"
-      className={cn("flex justify-center px-1 pe-2 ps-1", className)}
+      className={cn("w-full justify-start gap-1 px-1 tabular-nums", className)}
       onClick={() => onSelect(option)}
       disabled={disabled}
     >
-      <div className="w-4">
+      <span className="w-4 shrink-0">
         {selected && <CheckIcon className="my-auto size-4" />}
-      </div>
-      <span className="ms-2">{option.label}</span>
+      </span>
+      <span>{option.label}</span>
     </Button>
   )
 }
