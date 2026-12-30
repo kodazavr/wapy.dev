@@ -26,6 +26,11 @@ services:
       - '5555:5555'
     volumes:
       - .:/app
+      - type: volume
+        source: app_node_modules
+        target: /app/node_modules
+        volume:
+          nocopy: true
     working_dir: /app
     entrypoint: >
       /bin/sh -c 'chmod +x ./scripts/entrypoint-dev.sh && ./scripts/entrypoint-dev.sh'
@@ -65,3 +70,6 @@ services:
   #   ports:
   #     - 8025:8025
   #     - 1025:1025
+
+volumes:
+  app_node_modules:
