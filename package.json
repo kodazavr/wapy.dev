@@ -24,7 +24,7 @@
   "dependencies": {
     "@better-auth/core": "~1.7.32",
     "@date-fns/tz": "^1.4.1",
-    "@hookform/resolvers": "^5.2.2",
+    "@hookform/resolvers": "^7.1.1",
     "@paddle/paddle-js": "^1.6.4",
     "@paddle/paddle-node-sdk": "^3.11.0",
     "@prisma/orm-better-auth": "^8.0.0",
