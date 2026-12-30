@@ -216,8 +216,8 @@ export function SignInForm({isGoogle = false, isGithub = false, genericAuthProvi
     if (!genericAuthProvider) return;
 
     setLoginMethod(genericAuthProvider);
-    signIn.oauth2({
-      providerId: genericAuthProvider,
+    signIn.social({
+      provider: genericAuthProvider,
       callbackURL: '/',
     }).finally(() => {
       setLoginMethod(null);
