@@ -1,5 +1,16 @@
+ARG NODE_IMAGE=node:26-alpine
+
+# Generate the portable Prisma client without target-platform emulation.
+FROM --platform=$BUILDPLATFORM ${NODE_IMAGE} AS prisma-generator
+WORKDIR /app
+ENV NODE_ENV=production
+ENV DATABASE_URL="postgresql://user:pass@localhost:5432/db?schema=public"
+COPY . .
+RUN npm ci --force
+RUN npx prisma generate
+
 # Base
-FROM node:26-alpine AS base
+FROM ${NODE_IMAGE} AS base
 WORKDIR /app
 
 FROM base AS builder
@@ -13,8 +24,7 @@ COPY . .
 
 # Build the application
 RUN npm ci --force
-# Dummy database url for arm64 build fail
-RUN npx prisma generate
+COPY --from=prisma-generator /app/src/generated/prisma ./src/generated/prisma
 RUN npm run build
 
 FROM base AS runner
