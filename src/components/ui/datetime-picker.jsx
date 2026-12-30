@@ -42,7 +42,7 @@ import {
   XCircle,
   CalendarIcon
 } from "lucide-react"
-import { DayPicker, TZDate } from "react-day-picker"
+import { DayPicker, TZDate } from "@daypicker/react"
 
 import { cn } from "@/lib/utils"
 import { Button, buttonVariants } from "@/components/ui/button"
