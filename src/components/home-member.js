@@ -15,7 +15,10 @@ const HomeMember = async ({ userId, externalServices }) => {
     .include('categories', (categories) => categories.select('id', 'name', 'color'))
     .include('paymentMethods', (methods) => methods.select('id', 'name', 'icon'))
     .include('pastPayments', (payments) => payments.count())
-    .orderBy([(subscription) => subscription.enabled.desc(), (subscription) => subscription.paymentDate.asc()])
+    .orderBy([
+      (subscription, { fns }) => fns.raw`CAST(${subscription.enabled} AS integer)`.returns('pg/int4@1').desc(),
+      (subscription) => subscription.paymentDate.asc(),
+    ])
     .all();
 
   return (
