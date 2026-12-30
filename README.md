@@ -80,6 +80,8 @@ Ready to get started? Follow [these steps](https://github.com/meceware/wapy.dev/
 
 The `.env` file is used to configure the application. Please see [Environment Variables](https://github.com/meceware/wapy.dev/wiki/Environment-Variables) for more information.
 
+When upgrading an existing Generic OAuth setup to Better Auth 1.7, register `${SITE_URL}/api/auth/callback/<provider>` with your identity provider, where `<provider>` is `GENERIC_AUTH_PROVIDER`. Replace the previous `/api/auth/oauth2/callback/<provider>` URL. Keep the provider ID unchanged and confirm that the provider's stable subject matches the account IDs already stored for that provider. OpenID Connect discovery uses `sub`, and plain OAuth uses `id`. The identity provider must support S256 PKCE by default.
+
 ## Tech Stack
 
 - [Next.js](https://nextjs.org/) for the frontend and API routes
