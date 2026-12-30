@@ -6,7 +6,7 @@ import { paddleGetSession } from '@/lib/paddle/status';
 import { SubscriptionGuard } from '@/components/subscription-guard';
 
 export default async function PageHome() {
-  const { session, paddleStatus } = await paddleGetSession();
+  const { session, user, paddleStatus } = await paddleGetSession();
 
   if (!session || !session.user) {
     return <HomeVisitor />;
@@ -14,7 +14,7 @@ export default async function PageHome() {
 
   return (
     <SubscriptionGuard paddleStatus={paddleStatus}>
-      <HomeMember userId={ session.user.id } externalServices={session.user?.externalServices || {}}/>
+      <HomeMember userId={ session.user.id } externalServices={user?.externalServices || {}}/>
     </SubscriptionGuard>
   );
 }

@@ -3,7 +3,7 @@
 import { NextResponse } from 'next/server';
 import { EventName } from '@paddle/paddle-node-sdk';
 import { subHours } from 'date-fns';
-import { prisma } from '@/lib/prisma';
+import { db } from '@/lib/prisma';
 import { paddleGetInstance, paddleGetLatestSubscription } from '@/lib/paddle/actions';
 
 const paddleUpdateSubscriptionData = async (eventData) => {
@@ -37,26 +37,24 @@ const paddleUpdateSubscriptionData = async (eventData) => {
     }
   }
 
-  const paddleUserDetails = await prisma.paddleUserDetails.update({
-    where: {
-      customerId: eventData.data.customerId,
-    },
-    data: {
+  const { startsAt, endsAt } = eventData.data.currentBillingPeriod ?? {};
+  const endsAtDate = endsAt ? new Date(endsAt) : undefined;
+  const paddleUserDetails = await db.orm.public.PaddleUserDetails
+    .where({ customerId: eventData.data.customerId })
+    .updateFirst({
       subId: eventData.data.id,
       subStatus: eventData.data.status,
-      subStartedAt: eventData.data.currentBillingPeriod?.startsAt,
-      subNextPaymentAt: eventData.data.currentBillingPeriod?.endsAt,
+      subStartedAt: startsAt ? new Date(startsAt) : undefined,
+      subNextPaymentAt: endsAtDate,
       subScheduledChange: eventData.data.scheduledChange,
-    }
-  });
+    });
 
-  await prisma.user.update({
-    where: {
-      id: paddleUserDetails.userId,
-    },
-    data: {
-      subNextNotification: eventData.data?.currentBillingPeriod?.endsAt ? subHours(new Date(eventData.data.currentBillingPeriod?.endsAt), 1) : null,
-    }
+  if (!paddleUserDetails) {
+    return false;
+  }
+
+  await db.orm.public.User.where({ id: paddleUserDetails.userId }).updateFirst({
+    subNextNotification: endsAtDate ? subHours(endsAtDate, 1) : null,
   });
 
   // ? canceled_at: null,
@@ -86,14 +84,10 @@ const paddleUpdateCustomerData = async (eventData) => {
     return false;
   }
 
-  const user = await prisma.user.findUnique({
-    where: {
-      email: eventData.data.email,
-    },
-    select: {
-      id: true,
-    },
-  });
+  const user = await db.orm.public.User
+    .where({ email: eventData.data.email })
+    .select('id')
+    .first();
 
   if (!user) {
     console.warn('paddleUpdateCustomerData: User not found', eventData);
@@ -103,10 +97,8 @@ const paddleUpdateCustomerData = async (eventData) => {
   const customerId = eventData.data.id;
   const marketingConsent = eventData.data?.marketingConsent ?? false;
   const customerStatus = eventData.data?.status ?? 'none';
-  const paddleUserDetails = await prisma.paddleUserDetails.upsert({
-    where: {
-      userId: user.id,
-    },
+  const paddleUserDetails = await db.orm.public.PaddleUserDetails.upsert({
+    conflictOn: ['userId'],
     create: {
       userId: user.id,
       customerId: customerId,
